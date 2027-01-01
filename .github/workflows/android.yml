@@ -1,9 +1,14 @@
-name: Build Android APK
+name: Build SPEED RUSH Android APK
 
 'on':
   push:
-    branches: [ main, copilot/android-apk-ready ]
-  workflow_dispatch: {}
+    branches:
+      - main
+      - copilot/android-apk-ready
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   GODOT_VERSION: 4.4-stable
@@ -11,6 +16,7 @@ env:
 
 jobs:
   build-android:
+    name: Export Godot game for Android
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -20,108 +26,100 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Install Android SDK, NDK and CMake
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-35 build-tools;35.0.0 cmdline-tools;latest cmake;3.10.2.4988404 ndk;23.2.8568313
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 cmdline-tools;latest cmake;3.10.2.4988404 ndk;23.2.8568313'
 
-      - name: Install Godot 4.4 and export templates
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: yes | "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+
+      - name: Install Godot 4.4 and Android export templates
         shell: bash
         run: |
           set -euo pipefail
           GODOT_ZIP="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
           TEMPLATES_TPZ="Godot_v${GODOT_VERSION}_export_templates.tpz"
-
           curl -fL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${GODOT_ZIP}" -o /tmp/godot.zip
+          mkdir -p /tmp/godot_bin
           unzip -q /tmp/godot.zip -d /tmp/godot_bin
           GODOT_BIN="$(find /tmp/godot_bin -type f -executable | head -n 1)"
-          sudo install -m 0755 "$GODOT_BIN" /usr/local/bin/godot
+          test -n "${GODOT_BIN}"
+          sudo install -m 0755 "${GODOT_BIN}" /usr/local/bin/godot
 
           mkdir -p "${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VERSION}"
           curl -fL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${TEMPLATES_TPZ}" -o /tmp/templates.tpz
+          mkdir -p /tmp/templates_tmp
           unzip -q /tmp/templates.tpz -d /tmp/templates_tmp
-          if [ -d "/tmp/templates_tmp/templates" ]; then
-            mv /tmp/templates_tmp/templates/* "${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VERSION}/"
+          if [ -d /tmp/templates_tmp/templates ]; then
+            cp -a /tmp/templates_tmp/templates/. "${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VERSION}/"
           else
-            mv /tmp/templates_tmp/* "${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VERSION}/"
+            cp -a /tmp/templates_tmp/. "${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VERSION}/"
           fi
-
           godot --version
 
-      - name: Configure Android debug keystore and Godot EditorSettings
+      - name: Configure Godot Android export settings
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "${HOME}/.android" "${HOME}/.config/godot"
           KEYSTORE_PATH="${HOME}/.android/debug.keystore"
-          if [ ! -f "$KEYSTORE_PATH" ]; then
-            keytool -genkeypair \
-              -keystore "$KEYSTORE_PATH" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
-
-          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-          if [ -z "$SDK_DIR" ]; then
-            echo "Android SDK path was not configured by setup-android." >&2
-            exit 1
-          fi
-          test -d "$SDK_DIR/build-tools/35.0.0"
-          test -d "$SDK_DIR/platforms/android-35"
+          keytool -genkeypair -noprompt \
+            -keystore "${KEYSTORE_PATH}" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
           SETTINGS_FILE="${HOME}/.config/godot/editor_settings-4.4.tres"
-
-          cat > "$SETTINGS_FILE" <<EOF
-[gd_resource type="EditorSettings" format=3]
-
-[resource]
-export/android/android_sdk_path = "${SDK_DIR}"
-export/android/java_sdk_path = "${JAVA_HOME}"
-export/android/debug_keystore = "${KEYSTORE_PATH}"
-export/android/debug_keystore_user = "androiddebugkey"
-export/android/debug_keystore_pass = "android"
-EOF
-
-          echo "SDK_DIR=${SDK_DIR}"
-          ls -la "$KEYSTORE_PATH"
-
-      - name: Build native Android app
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./gradlew assembleDebug
+          printf '%s\n' \
+            '[gd_resource type="EditorSettings" format=3]' \
+            '' \
+            '[resource]' \
+            "export/android/android_sdk_path = \"${ANDROID_SDK_ROOT}\"" \
+            "export/android/java_sdk_path = \"${JAVA_HOME}\"" \
+            "export/android/debug_keystore = \"${KEYSTORE_PATH}\"" \
+            'export/android/debug_keystore_user = "androiddebugkey"' \
+            'export/android/debug_keystore_pass = "android"' \
+            > "${SETTINGS_FILE}"
+          test -d "${ANDROID_SDK_ROOT}/platforms/android-35"
+          test -d "${ANDROID_SDK_ROOT}/build-tools/35.0.0"
 
       - name: Import and validate Godot project
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --editor --import --quit --path godot
-          godot --headless --quit-after 3 --path godot
+          godot --headless --editor --path godot --import --quit
+          godot --headless --path godot --quit-after 5
 
-      - name: Export Android APK (diagnostic)
+      - name: Export Android APK
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build
-          set +e
-          godot --headless --verbose --path godot --export-debug "Android" 2>&1 | tee build/godot-export.log
-          EXIT_CODE=${PIPESTATUS[0]}
-          set -e
-          echo "=== FIRST ERRORS ==="
-          grep -iE "error|warning|keystore|signing|preset|template|sdk|ndk|licenses|build-tools" build/godot-export.log | head -n 40 || true
-          echo "=== DIAGNOSTIC TAIL ==="
-          grep -iE "error|fail|keystore|signing|preset|template|sdk|ndk" build/godot-export.log | tail -n 40 || true
-          exit "$EXIT_CODE"
+          godot --headless --verbose --path godot --export-debug "Android" "${GITHUB_WORKSPACE}/build/speed-rush-debug.apk" 2>&1 | tee build/godot-export.log
+          test -s build/speed-rush-debug.apk
+          file build/speed-rush-debug.apk
+          sha256sum build/speed-rush-debug.apk
 
-      - name: Upload APK artifact
-        if: success()
+      - name: Upload SPEED RUSH APK
         uses: actions/upload-artifact@v4
         with:
-          name: SPEED-RUSH-Android-APK
+          name: SPEED-RUSH-GODOT-Android-APK
           path: build/speed-rush-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload export diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SPEED-RUSH-build-diagnostics
+          path: build/godot-export.log
+          if-no-files-found: ignore
+          retention-days: 14
