@@ -29,7 +29,6 @@ var distance := 0.0
 var vertical_velocity := 0.0
 var airborne := false
 var jump_cooldown := 0.0
-var race_time := 0.0
 var ramp_zones := [-155.0, -365.0, -575.0]
 var player: Node3D
 var camera: Camera3D
