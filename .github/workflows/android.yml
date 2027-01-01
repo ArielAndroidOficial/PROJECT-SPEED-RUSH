@@ -101,6 +101,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="${HOME}/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
           mkdir -p build
           godot --headless --verbose --path godot --export-debug "Android" "${GITHUB_WORKSPACE}/build/speed-rush-debug.apk" 2>&1 | tee build/godot-export.log
           test -s build/speed-rush-debug.apk
