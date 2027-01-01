@@ -26,11 +26,12 @@ jobs:
 
       - name: Install Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+          accept-android-sdk-licenses: true
 
-      - name: Install required Android packages
+      - name: Configure Godot Android SDK paths
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           echo "GODOT_ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "GODOT_JAVA_SDK_ROOT=$JAVA_HOME" >> "$GITHUB_ENV"
 
