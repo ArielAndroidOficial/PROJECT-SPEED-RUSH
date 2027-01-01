@@ -7,6 +7,18 @@ const MAX_SPEED := 82.0
 var speed := 0.0
 var nitro := 100.0
 var nitro_active := false
+var auto_acceleration := false
+var left_pressed := false
+var right_pressed := false
+var race_mode := 0
+var drift_score := 0.0
+var race_time := 0.0
+var countdown := 3.0
+var race_started := false
+var event_finished := false
+var lap := 1
+const MODE_NAMES := ["SPRINT", "LARGADA", "CIRCUITO", "DERRAPAGEM"]
+const CAR_COLORS := [Color(0.78, 0.035, 0.025), Color(0.04, 0.22, 0.78), Color(0.92, 0.63, 0.035), Color(0.06, 0.43, 0.22), Color(0.68, 0.68, 0.72), Color(0.28, 0.08, 0.48)]
 var steer_input := 0.0
 var throttle := false
 var brake := false
@@ -23,13 +35,15 @@ var speed_label: Label
 var distance_label: Label
 var nitro_bar: ProgressBar
 var message_label: Label
+var mode_label: Label
+var drift_label: Label
 var opponents: Array[Node3D] = []
 
 func _ready() -> void:
 	_setup_environment()
 	_build_track()
 	_build_scenery()
-	player = _make_car(Color(0.78, 0.035, 0.025))
+	player = _make_car(CAR_COLORS[0])
 	player.name = "PlayerCar"
 	add_child(player)
 	player.position = Vector3(0, 0.15, 0)
@@ -38,7 +52,21 @@ func _ready() -> void:
 	_setup_hud()
 
 func _physics_process(delta: float) -> void:
+	if event_finished:
+		_update_hud()
+		return
+	if not race_started:
+		countdown -= delta
+		if countdown <= 0.0:
+			race_started = true
+			message_label.text = "VAI!"
+		else:
+			message_label.text = str(int(ceil(countdown)))
+		_update_camera(delta)
+		_update_hud()
+		return
 	race_time += delta
+	steer_input = float(int(right_pressed) - int(left_pressed))
 	_update_vehicle(delta)
 	_update_opponents(delta)
 	_update_camera(delta)
@@ -174,22 +202,24 @@ func _build_scenery() -> void:
 
 func _make_car(body_color: Color) -> Node3D:
 	var car := Node3D.new()
-	var paint := _mat(body_color, 0.28, 0.72)
-	var glass := _mat(Color(0.035, 0.10, 0.16), 0.18, 0.35)
-	var rubber := _mat(Color(0.018, 0.02, 0.025), 0.95)
-	var alloy := _mat(Color(0.52, 0.58, 0.62), 0.25, 0.85)
-	_box(car, Vector3(2.0, 0.48, 4.35), Vector3(0, 0.72, 0), body_color, paint)
-	_box(car, Vector3(1.72, 0.55, 2.05), Vector3(0, 1.20, 0.12), body_color, paint)
-	_box(car, Vector3(1.53, 0.39, 1.82), Vector3(0, 1.24, 0.08), Color(0.04, 0.10, 0.16), glass)
-	_box(car, Vector3(1.84, 0.10, 0.85), Vector3(0, 1.02, -1.48), body_color, paint)
-	_box(car, Vector3(1.84, 0.10, 0.85), Vector3(0, 1.02, 1.48), body_color, paint)
+	var paint := _mat(body_color, 0.24, 0.68)
+	var glass := _mat(Color(0.025, 0.075, 0.12), 0.14, 0.42)
+	var rubber := _mat(Color(0.012, 0.014, 0.018), 0.96)
+	var alloy := _mat(Color(0.55, 0.60, 0.66), 0.22, 0.9)
+	# Proportions and layered parts give the body a more recognizable road-car silhouette.
+	_box(car, Vector3(1.92, 0.42, 4.35), Vector3(0, 0.66, 0), body_color, paint)
+	_box(car, Vector3(1.78, 0.22, 1.10), Vector3(0, 0.91, -1.52), body_color, paint)
+	_box(car, Vector3(1.78, 0.20, 1.05), Vector3(0, 0.90, 1.50), body_color, paint)
+	_box(car, Vector3(1.48, 0.50, 1.92), Vector3(0, 1.12, 0.02), body_color, paint)
+	_box(car, Vector3(1.34, 0.38, 1.78), Vector3(0, 1.16, 0.02), Color(0.04, 0.10, 0.15), glass)
+	_box(car, Vector3(1.70, 0.10, 0.22), Vector3(0, 0.98, 2.12), Color(0.035, 0.035, 0.04), paint)
 	for side in [-1.0, 1.0]:
 		for z in [-1.38, 1.38]:
 			_cylinder(car, 0.43, 0.28, Vector3(side * 1.0, 0.48, z), Color.BLACK, Vector3(0, 0, PI / 2)).material_override = rubber
-			_cylinder(car, 0.23, 0.30, Vector3(side * 1.0, 0.48, z), Color.WHITE, Vector3(0, 0, PI / 2)).material_override = alloy
-		_box(car, Vector3(0.12, 0.18, 0.50), Vector3(side * 0.78, 0.85, -1.92), Color(0.96, 0.88, 0.68))
-		_box(car, Vector3(0.12, 0.18, 0.50), Vector3(side * 0.78, 0.85, 1.92), Color(0.85, 0.025, 0.018))
-	_box(car, Vector3(1.95, 0.12, 0.30), Vector3(0, 0.98, 2.12), Color(0.05, 0.05, 0.06))
+			_cylinder(car, 0.24, 0.30, Vector3(side * 1.0, 0.48, z), Color.WHITE, Vector3(0, 0, PI / 2)).material_override = alloy
+		_box(car, Vector3(0.12, 0.16, 0.38), Vector3(side * 0.72, 0.82, -2.02), Color(0.96, 0.91, 0.72), _mat(Color(0.96, 0.91, 0.72), 0.2))
+		_box(car, Vector3(0.12, 0.16, 0.40), Vector3(side * 0.72, 0.82, 2.02), Color(0.92, 0.025, 0.012), _mat(Color(0.92, 0.025, 0.012), 0.22))
+		_box(car, Vector3(0.10, 0.12, 0.42), Vector3(side * 0.78, 1.03, 0.0), body_color, paint)
 	return car
 
 func _create_opponents() -> void:
@@ -212,10 +242,11 @@ func _setup_camera() -> void:
 	add_child(camera)
 
 func _update_vehicle(delta: float) -> void:
-	if throttle:
-		speed += 28.0 * delta
+	var accelerating := throttle or auto_acceleration
+	if accelerating:
+		speed += 30.0 * delta
 	else:
-		speed -= 9.0 * delta
+		speed -= (5.0 + speed * 0.12) * delta
 	if brake:
 		speed -= 52.0 * delta
 	if nitro_active and nitro > 0.0 and throttle:
@@ -224,8 +255,9 @@ func _update_vehicle(delta: float) -> void:
 	else:
 		nitro = minf(100.0, nitro + 5.0 * delta)
 	speed = clampf(speed, 0.0, MAX_SPEED + (25.0 if nitro_active else 0.0))
-	var steering_strength := (0.7 + speed / MAX_SPEED) * 10.0
-	lateral_velocity = lerpf(lateral_velocity, steer_input * steering_strength, minf(1.0, delta * 5.0))
+	var steering_strength := 3.0 + speed * 0.095
+	var grip := 5.8 if absf(steer_input) > 0.2 else 8.5
+	lateral_velocity = lerpf(lateral_velocity, steer_input * steering_strength, minf(1.0, delta * grip))
 	var new_z := player.position.z - speed * delta
 	var lane_offset := player.position.x - _road_center(player.position.z)
 	var new_lane := clampf(lane_offset + lateral_velocity * delta, -ROAD_HALF + 1.35, ROAD_HALF - 1.35)
@@ -253,6 +285,10 @@ func _update_vehicle(delta: float) -> void:
 	player.rotation.y = lerp_angle(player.rotation.y, -steer_input * 0.16, delta * 5.0)
 	player.rotation.x = lerpf(player.rotation.x, -0.16 if airborne else 0.0, delta * 5.0)
 	distance += speed * delta
+	if race_mode == 3 and speed > 28.0 and absf(steer_input) > 0.55 and not airborne:
+		drift_score += absf(lateral_velocity) * speed * delta * 0.09
+	elif race_mode == 3:
+		drift_score = maxf(0.0, drift_score - delta * 2.0)
 	if speed > 2.0 and not airborne:
 		_check_collisions()
 
@@ -314,11 +350,23 @@ func _setup_hud() -> void:
 	message_label.add_theme_font_size_override("font_size", 22)
 	message_label.add_theme_color_override("font_color", Color.WHITE)
 	hud.add_child(message_label)
-	_add_touch_button(hud, "◀", Vector2(35, -120), Vector2(90, 90), "left")
-	_add_touch_button(hud, "▶", Vector2(140, -120), Vector2(90, 90), "right")
-	_add_touch_button(hud, "FREIO", Vector2(-250, -120), Vector2(105, 90), "brake")
-	_add_touch_button(hud, "ACELERAR", Vector2(-135, -120), Vector2(125, 90), "accelerate")
-	_add_touch_button(hud, "NITRO", Vector2(-135, -220), Vector2(125, 76), "nitro")
+	mode_label = Label.new()
+	mode_label.position = Vector2(38, 170)
+	mode_label.add_theme_font_size_override("font_size", 17)
+	mode_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.62))
+	hud.add_child(mode_label)
+	drift_label = Label.new()
+	drift_label.position = Vector2(38, 194)
+	drift_label.add_theme_font_size_override("font_size", 16)
+	drift_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.24))
+	hud.add_child(drift_label)
+	_add_touch_button(hud, "◀", Vector2(28, -118), Vector2(88, 88), "left")
+	_add_touch_button(hud, "▶", Vector2(126, -118), Vector2(88, 88), "right")
+	_add_touch_button(hud, "FREIO", Vector2(-236, -118), Vector2(100, 88), "brake")
+	_add_touch_button(hud, "NITRO", Vector2(-126, -214), Vector2(108, 76), "nitro")
+	_add_touch_button(hud, "ACELERAR", Vector2(-126, -118), Vector2(108, 88), "accelerate")
+	_add_touch_button(hud, "AUTO: OFF", Vector2(-240, 22), Vector2(112, 44), "auto")
+	_add_touch_button(hud, "MODO: SPRINT", Vector2(-122, 22), Vector2(142, 44), "mode")
 
 func _add_touch_button(parent: Control, caption: String, offset: Vector2, button_size: Vector2, action: String) -> void:
 	var button := Button.new()
@@ -347,11 +395,66 @@ func _button_style(color: Color) -> StyleBoxFlat:
 
 func _press_action(action: String, pressed: bool) -> void:
 	match action:
-		"left": steer_input = -1.0 if pressed else 0.0
-		"right": steer_input = 1.0 if pressed else 0.0
+		"left": left_pressed = pressed
+		"right": right_pressed = pressed
 		"accelerate": throttle = pressed
 		"brake": brake = pressed
 		"nitro": nitro_active = pressed
+		"auto":
+			if pressed:
+				auto_acceleration = not auto_acceleration
+				_refresh_control_labels()
+		"mode":
+			if pressed:
+				_start_next_mode()
+
+func _refresh_control_labels() -> void:
+	for layer in get_children():
+		if layer is CanvasLayer:
+			for hud in layer.get_children():
+				for button in hud.get_children():
+					if button is Button and button.text.begins_with("AUTO:"):
+						button.text = "AUTO: ON" if auto_acceleration else "AUTO: OFF"
+
+func _start_next_mode() -> void:
+	race_mode = (race_mode + 1) % MODE_NAMES.size()
+	speed = 0.0
+	distance = 0.0
+	race_time = 0.0
+	drift_score = 0.0
+	lap = 1
+	nitro = 100.0
+	event_finished = false
+	race_started = false
+	countdown = 3.0
+	player.position = Vector3(0, 0.15, 0)
+	for i in range(opponents.size()):
+		var rival := opponents[i]
+		var z := -95.0 - i * 75.0
+		rival.set_meta("z", z)
+		rival.position = Vector3(_road_center(z) + float(rival.get_meta("lane")), 0.15, z)
+	mode_label.text = "EVENTO: " + MODE_NAMES[race_mode]
+	message_label.text = "PREPARE-SE  •  " + MODE_NAMES[race_mode]
+
+func _update_event() -> void:
+	if race_mode == 0 and distance >= 1800.0:
+		_finish_event("SPRINT CONCLUÍDO!")
+	elif race_mode == 1 and distance >= 1200.0:
+		_finish_event("LARGADA CONCLUÍDA!")
+	elif race_mode == 2:
+		var new_lap := int(distance / 1200.0) + 1
+		if new_lap > lap:
+			lap = new_lap
+			if lap > 3:
+				_finish_event("CIRCUITO CONCLUÍDO!")
+			else:
+				message_label.text = "VOLTA %d/3" % lap
+	elif race_mode == 3 and race_time >= 90.0:
+		_finish_event("DERRAPAGEM FINALIZADA!")
+
+func _finish_event(result_text: String) -> void:
+	event_finished = true
+	message_label.text = result_text + "  •  TOQUE EM MODO PARA NOVA CORRIDA"
 
 func _update_hud() -> void:
 	if speed_label == null:
@@ -359,7 +462,9 @@ func _update_hud() -> void:
 	speed_label.text = "%03d  KM/H" % int(speed * 3.6)
 	distance_label.text = "DISTÂNCIA  %05d m" % int(distance)
 	nitro_bar.value = nitro
-	if speed < 1.0:
-		message_label.text = "SPEED RUSH  •  ACELERE E ULTRAPASSE"
-	elif not airborne and message_label.text == "SALTO!":
+	mode_label.text = "EVENTO: " + MODE_NAMES[race_mode] + ("  •  AUTO" if auto_acceleration else "")
+	drift_label.text = "DRIFT  %06d PTS" % int(drift_score) if race_mode == 3 else ""
+	if race_started and not event_finished and message_label.text == "VAI!":
 		message_label.text = ""
+	if race_started and not event_finished:
+		_update_event()
