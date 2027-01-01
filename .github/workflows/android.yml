@@ -2,8 +2,8 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
-  workflow_dispatch:
+    branches: [ main, copilot/android-apk-ready ]
+  workflow_dispatch: {}
 
 env:
   GODOT_VERSION: 4.4-stable
