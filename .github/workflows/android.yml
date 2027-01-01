@@ -1,3 +1,23 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Verify debug keystore & export paths
         shell: bash
         run: |
@@ -17,3 +37,10 @@
           echo "=== DIAGNOSTIC TAIL ==="
           grep -iE "error|fail|keystore|signing|preset|template|sdk|ndk" build/godot-export.log | tail -n 60 || true
           exit "$EXIT_CODE"
+
+      - name: Upload APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SPEED-RUSH-Android-APK
+          path: build/speed-rush-debug.apk
