@@ -25,7 +25,7 @@ jobs:
       - name: Install Android SDK, NDK and CMake
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-34 build-tools;34.0.0 cmdline-tools;latest cmake;3.10.2.4988404 ndk;23.2.8568313
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 cmdline-tools;latest cmake;3.10.2.4988404 ndk;23.2.8568313
 
       - name: Install Godot 4.4 and export templates
         shell: bash
@@ -69,6 +69,12 @@ jobs:
           fi
 
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK_DIR" ]; then
+            echo "Android SDK path was not configured by setup-android." >&2
+            exit 1
+          fi
+          test -d "$SDK_DIR/build-tools/35.0.0"
+          test -d "$SDK_DIR/platforms/android-35"
           SETTINGS_FILE="${HOME}/.config/godot/editor_settings-4.4.tres"
 
           cat > "$SETTINGS_FILE" <<EOF
@@ -76,6 +82,7 @@ jobs:
 
 [resource]
 export/android/android_sdk_path = "${SDK_DIR}"
+export/android/java_sdk_path = "${JAVA_HOME}"
 export/android/debug_keystore = "${KEYSTORE_PATH}"
 export/android/debug_keystore_user = "androiddebugkey"
 export/android/debug_keystore_pass = "android"
@@ -84,19 +91,26 @@ EOF
           echo "SDK_DIR=${SDK_DIR}"
           ls -la "$KEYSTORE_PATH"
 
+      - name: Build native Android app
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew assembleDebug
+
       - name: Import and validate Godot project
         shell: bash
         run: |
           set -euo pipefail
           godot --headless --editor --import --quit --path godot
-          godot --headless --quit-after 3 --path godot || true
+          godot --headless --quit-after 3 --path godot
 
       - name: Export Android APK (diagnostic)
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p build
           set +e
-          godot --headless --verbose --path godot --export-debug "Android" ../build/speed-rush-debug.apk 2>&1 | tee build/godot-export.log
+          godot --headless --verbose --path godot --export-debug "Android" 2>&1 | tee build/godot-export.log
           EXIT_CODE=${PIPESTATUS[0]}
           set -e
           echo "=== FIRST ERRORS ==="
