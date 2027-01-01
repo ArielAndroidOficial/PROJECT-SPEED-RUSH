@@ -143,7 +143,7 @@ func _build_track() -> void:
 		var center := _road_center(z)
 		vertices.append(Vector3(center - ROAD_HALF, -0.27, z))
 		vertices.append(Vector3(center + ROAD_HALF, -0.27, z))
-		if i < 400:
+		if i < 100:
 			var a := i * 2
 			indices.append_array(PackedInt32Array([a, a + 2, a + 1, a + 1, a + 2, a + 3]))
 	var arrays := []
