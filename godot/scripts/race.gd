@@ -12,6 +12,11 @@ var throttle := false
 var brake := false
 var lateral_velocity := 0.0
 var distance := 0.0
+var vertical_velocity := 0.0
+var airborne := false
+var jump_cooldown := 0.0
+var race_time := 0.0
+var ramp_zones := [-155.0, -365.0, -575.0]
 var player: Node3D
 var camera: Camera3D
 var speed_label: Label
@@ -33,6 +38,7 @@ func _ready() -> void:
 	_setup_hud()
 
 func _physics_process(delta: float) -> void:
+	race_time += delta
 	_update_vehicle(delta)
 	_update_opponents(delta)
 	_update_camera(delta)
@@ -127,6 +133,13 @@ func _build_track() -> void:
 		for side in [-1.0, 1.0]:
 			_box(self, Vector3(0.22, 0.12, 10.0), Vector3(center + side * (ROAD_HALF - 0.25), -0.12, z), Color(0.88, 0.12, 0.055))
 			_box(self, Vector3(0.22, 0.75, 9.5), Vector3(center + side * (ROAD_HALF + 0.7), 0.20, z), Color(0.48, 0.53, 0.57), _mat(Color(0.48, 0.53, 0.57), 0.38, 0.65))
+	for ramp_z in ramp_zones:
+		var ramp_center := _road_center(ramp_z)
+		var ramp := _box(self, Vector3(6.2, 0.48, 8.5), Vector3(ramp_center, 0.12, ramp_z), Color(0.12, 0.18, 0.24), _mat(Color(0.12, 0.18, 0.24), 0.32, 0.55))
+		ramp.rotation.x = deg_to_rad(-8.0)
+		for lane in [-2.0, 0.0, 2.0]:
+			var stripe := _box(self, Vector3(0.16, 0.035, 7.6), Vector3(ramp_center + lane, 0.39, ramp_z - 0.15), Color(0.08, 0.78, 1.0), _mat(Color(0.05, 0.62, 1.0), 0.25, 0.35))
+			stripe.rotation.x = deg_to_rad(-8.0)
 
 func _build_scenery() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -216,10 +229,31 @@ func _update_vehicle(delta: float) -> void:
 	var new_z := player.position.z - speed * delta
 	var lane_offset := player.position.x - _road_center(player.position.z)
 	var new_lane := clampf(lane_offset + lateral_velocity * delta, -ROAD_HALF + 1.35, ROAD_HALF - 1.35)
-	player.position = Vector3(_road_center(new_z) + new_lane, 0.15, new_z)
+	var ground_y := 0.15
+	if jump_cooldown > 0.0:
+		jump_cooldown = maxf(0.0, jump_cooldown - delta)
+	if not airborne and jump_cooldown <= 0.0 and speed > 34.0 and absf(steer_input) < 0.9:
+		for ramp_z in ramp_zones:
+			if absf(new_z - ramp_z) < 3.2 and absf(new_lane) < 3.1:
+				airborne = true
+				vertical_velocity = 10.5
+				speed = minf(MAX_SPEED + 25.0, speed * 1.12)
+				if message_label != null:
+					message_label.text = "SALTO!"
+				break
+	if airborne:
+		vertical_velocity -= 23.0 * delta
+		ground_y += vertical_velocity * delta
+		if ground_y <= 0.15:
+			ground_y = 0.15
+			airborne = false
+			vertical_velocity = 0.0
+			jump_cooldown = 1.0
+	player.position = Vector3(_road_center(new_z) + new_lane, ground_y, new_z)
 	player.rotation.y = lerp_angle(player.rotation.y, -steer_input * 0.16, delta * 5.0)
+	player.rotation.x = lerpf(player.rotation.x, -0.16 if airborne else 0.0, delta * 5.0)
 	distance += speed * delta
-	if speed > 2.0:
+	if speed > 2.0 and not airborne:
 		_check_collisions()
 
 func _check_collisions() -> void:
@@ -325,4 +359,7 @@ func _update_hud() -> void:
 	speed_label.text = "%03d  KM/H" % int(speed * 3.6)
 	distance_label.text = "DISTÂNCIA  %05d m" % int(distance)
 	nitro_bar.value = nitro
-	message_label.text = "SPEED RUSH  •  ACELERE E ULTRAPASSE" if speed < 1.0 else ""
+	if speed < 1.0:
+		message_label.text = "SPEED RUSH  •  ACELERE E ULTRAPASSE"
+	elif not airborne and message_label.text == "SALTO!":
+		message_label.text = ""
