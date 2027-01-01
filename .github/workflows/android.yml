@@ -49,13 +49,12 @@ jobs:
           fi
 
           godot --version
-          ls -la "${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VERSION}/"
 
-      - name: Configure Android debug keystore and env
+      - name: Configure Android debug keystore and Godot EditorSettings
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${HOME}/.android"
+          mkdir -p "${HOME}/.android" "${HOME}/.config/godot"
           KEYSTORE_PATH="${HOME}/.android/debug.keystore"
           if [ ! -f "$KEYSTORE_PATH" ]; then
             keytool -genkeypair \
@@ -69,19 +68,21 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-          echo "GODOT_ANDROID_SDK_ROOT=${ANDROID_HOME}" >> "$GITHUB_ENV"
-          echo "GODOT_JAVA_SDK_ROOT=${JAVA_HOME}" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          SETTINGS_FILE="${HOME}/.config/godot/editor_settings-4.4.tres"
 
-      - name: Verify debug keystore & export paths
-        shell: bash
-        run: |
-          echo "SDK=${GODOT_ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          echo "JAVA=${GODOT_JAVA_SDK_ROOT:-$JAVA_HOME}"
-          ls -la "${GODOT_ANDROID_KEYSTORE_DEBUG_PATH:-}" || true
-          grep -nE "keystore|signed|export_path|gradle_build" godot/export_presets.cfg || true
+          cat > "$SETTINGS_FILE" <<EOF
+[gd_resource type="EditorSettings" format=3]
+
+[resource]
+export/android/android_sdk_path = "${SDK_DIR}"
+export/android/debug_keystore = "${KEYSTORE_PATH}"
+export/android/debug_keystore_user = "androiddebugkey"
+export/android/debug_keystore_pass = "android"
+EOF
+
+          echo "SDK_DIR=${SDK_DIR}"
+          ls -la "$KEYSTORE_PATH"
 
       - name: Import and validate Godot project
         shell: bash
@@ -98,8 +99,10 @@ jobs:
           godot --headless --verbose --path godot --export-debug "Android" ../build/speed-rush-debug.apk 2>&1 | tee build/godot-export.log
           EXIT_CODE=${PIPESTATUS[0]}
           set -e
+          echo "=== FIRST ERRORS ==="
+          grep -iE "error|warning|keystore|signing|preset|template|sdk|ndk|licenses|build-tools" build/godot-export.log | head -n 40 || true
           echo "=== DIAGNOSTIC TAIL ==="
-          grep -iE "error|fail|keystore|signing|preset|template|sdk|ndk" build/godot-export.log | tail -n 60 || true
+          grep -iE "error|fail|keystore|signing|preset|template|sdk|ndk" build/godot-export.log | tail -n 40 || true
           exit "$EXIT_CODE"
 
       - name: Upload APK artifact
