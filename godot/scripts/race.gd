@@ -11,6 +11,7 @@ var auto_acceleration := false
 var left_pressed := false
 var right_pressed := false
 var race_mode := 0
+var car_index := 0
 var drift_score := 0.0
 var race_time := 0.0
 var countdown := 3.0
@@ -18,6 +19,7 @@ var race_started := false
 var event_finished := false
 var lap := 1
 const MODE_NAMES := ["SPRINT", "LARGADA", "CIRCUITO", "DERRAPAGEM"]
+const CAR_NAMES := ["RAPTOR GT", "VORTEX S", "APEX R", "STRADA XR", "TEMPEST", "ECLIPSE"]
 const CAR_COLORS := [Color(0.78, 0.035, 0.025), Color(0.04, 0.22, 0.78), Color(0.92, 0.63, 0.035), Color(0.06, 0.43, 0.22), Color(0.68, 0.68, 0.72), Color(0.28, 0.08, 0.48)]
 var steer_input := 0.0
 var throttle := false
@@ -367,6 +369,7 @@ func _setup_hud() -> void:
 	_add_touch_button(hud, "ACELERAR", Vector2(-126, -118), Vector2(108, 88), "accelerate")
 	_add_touch_button(hud, "AUTO: OFF", Vector2(-240, 22), Vector2(112, 44), "auto")
 	_add_touch_button(hud, "MODO: SPRINT", Vector2(-122, 22), Vector2(142, 44), "mode")
+	_add_touch_button(hud, "CARRO: RAPTOR", Vector2(-270, 76), Vector2(160, 42), "car")
 
 func _add_touch_button(parent: Control, caption: String, offset: Vector2, button_size: Vector2, action: String) -> void:
 	var button := Button.new()
@@ -407,6 +410,9 @@ func _press_action(action: String, pressed: bool) -> void:
 		"mode":
 			if pressed:
 				_start_next_mode()
+		"car":
+			if pressed:
+				_next_car()
 
 func _refresh_control_labels() -> void:
 	for layer in get_children():
@@ -415,6 +421,24 @@ func _refresh_control_labels() -> void:
 				for button in hud.get_children():
 					if button is Button and button.text.begins_with("AUTO:"):
 						button.text = "AUTO: ON" if auto_acceleration else "AUTO: OFF"
+
+func _next_car() -> void:
+	car_index = (car_index + 1) % CAR_COLORS.size()
+	var old_position := player.position
+	var old_rotation := player.rotation
+	remove_child(player)
+	player.queue_free()
+	player = _make_car(CAR_COLORS[car_index])
+	player.name = "PlayerCar"
+	add_child(player)
+	player.position = old_position
+	player.rotation = old_rotation
+	for layer in get_children():
+		if layer is CanvasLayer:
+			for hud in layer.get_children():
+				for button in hud.get_children():
+					if button is Button and button.text.begins_with("CARRO:"):
+						button.text = "CARRO: " + CAR_NAMES[car_index]
 
 func _start_next_mode() -> void:
 	race_mode = (race_mode + 1) % MODE_NAMES.size()
