@@ -1,39 +1,27 @@
-name: Build SPEED RUSH Android APK
-'on':
+name: Build Android APK
+on:
   push:
-    branches:
-      - main
+    branches: [ main ]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  export_android:
-    name: Export Godot game to Android APK
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      - uses: android-actions/setup-android@v3
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses || true
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
       - name: Download Godot 4.4 and Android export templates
-        shell: bash
         run: |
-          set -euo pipefail
+          set -e
           mkdir -p "$HOME/.local/share/godot/export_templates/4.4.stable"
           curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.4-stable/Godot_v4.4-stable_linux.x86_64.zip" -o godot.zip
           unzip -q godot.zip -d godot-bin
@@ -42,8 +30,6 @@ jobs:
           cp -a templates-unpacked/templates/. "$HOME/.local/share/godot/export_templates/4.4.stable/"
           chmod +x godot-bin/Godot_v4.4-stable_linux.x86_64
           echo "GODOT_BIN=$GITHUB_WORKSPACE/godot-bin/Godot_v4.4-stable_linux.x86_64" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-
       - name: Configure Android debug signing
         run: |
           mkdir -p "$HOME/.android"
@@ -51,18 +37,14 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
-
-      - name: Import and validate Godot project
+      - name: Import Godot project
         run: "$GODOT_BIN" --headless --editor --path godot --quit
-
       - name: Export Android APK
         run: |
           mkdir -p build
           "$GODOT_BIN" --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/build/speed-rush-debug.apk"
           test -s build/speed-rush-debug.apk
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: speed-rush-android-apk
           path: build/speed-rush-debug.apk
