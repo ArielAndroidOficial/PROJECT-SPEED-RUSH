@@ -1,7 +1,7 @@
 extends Node3D
 
 const ROAD_HALF := 8.5
-const ROAD_LENGTH := 720.0
+const ROAD_LENGTH := 4000.0
 const MAX_SPEED := 82.0
 
 var speed := 0.0
@@ -143,7 +143,7 @@ func _build_track() -> void:
 		var center := _road_center(z)
 		vertices.append(Vector3(center - ROAD_HALF, -0.27, z))
 		vertices.append(Vector3(center + ROAD_HALF, -0.27, z))
-		if i < 100:
+		if i < 400:
 			var a := i * 2
 			indices.append_array(PackedInt32Array([a, a + 2, a + 1, a + 1, a + 2, a + 3]))
 	var arrays := []
